@@ -17,9 +17,8 @@ public final class LoginListener implements Listener {
 
     @EventHandler
     public void onPreLogin(AsyncPlayerPreLoginEvent e) {
-        if (!settings.enabled()) return;
         if (store.isWhitelisted(e.getName())) return;
-        if (settings.bypassOps() && Bukkit.getOfflinePlayer(e.getUniqueId()).isOp()) return;
+        if (Bukkit.getOfflinePlayer(e.getUniqueId()).isOp()) return;
         e.disallow(AsyncPlayerPreLoginEvent.Result.KICK_WHITELIST, settings.kickScreen(e.getName()));
     }
 }

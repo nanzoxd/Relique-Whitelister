@@ -3,7 +3,7 @@
 Discord-powered whitelist for Paper 1.21+ (Java 21).
 
 ## Build
-`mvn package` -> `target/ReliqueWhitelister-1.0.0.jar`
+`mvn package` -> `target/ReliqueWhitelister-1.1.0.jar`
 (or push to GitHub: Actions builds the jar for you, download it from the run's Artifacts)
 
 ## Discord Developer Portal
@@ -21,3 +21,10 @@ Discord-powered whitelist for Paper 1.21+ (Java 21).
 /rwl add|remove|list|reload|successemoji|failureemoji|role
 
 First start downloads JDA automatically, so the server needs internet once.
+
+## Messages
+Every reply is a template in `config.yml` under `messages:` (placeholders: `{success}` `{failure}` `{player}` `{user}` `{count}` `{max}`).
+The bot replies to the player's message in the whitelist channel with the same templates and reacts with your emoji.
+
+## Replies
+`replies:` in `config.yml` -> `ephemeral` (slash replies only visible to the member), `channel-delete-after` (seconds, 0 = keep), `dm` (private message from `messages.dm-added`).

@@ -26,27 +26,39 @@ public final class WhitelistActions {
         return NAME.matcher(name).matches();
     }
 
+    /** Fills every template placeholder: {player} {user} {count} {max} (+ {success}/{failure} in Settings.msg). */
+    private String text(String key, String player, long owner, int limit) {
+        return settings.msg(key,
+                "player", player,
+                "user", owner == 0L ? "" : "<@" + owner + ">",
+                "count", String.valueOf(store.countOwned(owner)),
+                "max", limit == Integer.MAX_VALUE ? "\u221e" : String.valueOf(limit));
+    }
+
+    /** Text of the private message sent to the member after a successful whitelist. */
+    public String dmText(String name, long owner, int limit) {
+        return text("dm-added", name, owner, limit);
+    }
+
     public Result add(String name, long owner, int limit) {
-        if (!validName(name)) return new Result(false, settings.msg("invalid-name", "player", name));
-        if (store.isWhitelisted(name)) return new Result(false, settings.msg("already-whitelisted", "player", name));
+        if (!validName(name)) return new Result(false, text("invalid-name", name, owner, limit));
+        if (store.isWhitelisted(name)) return new Result(false, text("already-whitelisted", name, owner, limit));
         if (limit != Integer.MAX_VALUE && store.countOwned(owner) >= limit) {
-            return new Result(false, settings.msg("limit-reached", "max", String.valueOf(limit)));
+            return new Result(false, text("limit-reached", name, owner, limit));
         }
         store.add(name, owner);
-        return new Result(true, settings.msg("whitelist-added", "player", name));
+        return new Result(true, text("whitelist-added", name, owner, limit));
     }
 
     public Result remove(String name, long requester, boolean admin) {
         WhitelistStore.Entry e = store.get(name);
-        if (e == null) return new Result(false, settings.msg("player-not-found", "player", name));
-        if (!admin && e.owner() != requester) return new Result(false, settings.msg("not-yours"));
+        if (e == null) return new Result(false, text("player-not-found", name, requester, 0));
+        if (!admin && e.owner() != requester) return new Result(false, text("not-yours", name, requester, 0));
         store.remove(name);
-        if (settings.kickOnRemove()) {
-            Bukkit.getScheduler().runTask(plugin, () -> {
-                Player p = Bukkit.getPlayerExact(e.name());
-                if (p != null && !(settings.bypassOps() && p.isOp())) p.kick(settings.kickScreen(p.getName()));
-            });
-        }
-        return new Result(true, settings.msg("whitelist-removed", "player", e.name()));
+        Bukkit.getScheduler().runTask(plugin, () -> {
+            Player p = Bukkit.getPlayerExact(e.name());
+            if (p != null && !p.isOp()) p.kick(settings.kickScreen(p.getName()));
+        });
+        return new Result(true, text("whitelist-removed", e.name(), requester, 0));
     }
 }

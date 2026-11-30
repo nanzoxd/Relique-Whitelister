@@ -29,7 +29,7 @@ public final class WhitelistCommand implements CommandExecutor, TabCompleter {
     }
 
     private void send(CommandSender to, String text) {
-        to.sendMessage(Settings.LEGACY.deserialize("&8[&6Relique&8] &7" + text));
+        to.sendMessage(Settings.LEGACY.deserialize("&8[&6Relique&8] &7" + settings.plain(text)));
     }
 
     private void help(CommandSender to) {

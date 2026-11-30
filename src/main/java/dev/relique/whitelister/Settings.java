@@ -32,9 +32,9 @@ public final class Settings {
     public synchronized String token() { return plugin.getConfig().getString("bot-token", "").trim(); }
     public synchronized long guildId() { return parse(plugin.getConfig().getString("guild-id", "")); }
     public synchronized long channelId() { return parse(plugin.getConfig().getString("channel-id", "")); }
-    public synchronized boolean enabled() { return plugin.getConfig().getBoolean("enabled", true); }
-    public synchronized boolean bypassOps() { return plugin.getConfig().getBoolean("bypass-ops", true); }
-    public synchronized boolean kickOnRemove() { return plugin.getConfig().getBoolean("kick-on-remove", true); }
+    public synchronized boolean ephemeral() { return plugin.getConfig().getBoolean("replies.ephemeral", true); }
+    public synchronized int deleteAfter() { return Math.max(0, plugin.getConfig().getInt("replies.channel-delete-after", 10)); }
+    public synchronized boolean dmEnabled() { return plugin.getConfig().getBoolean("replies.dm", true); }
     public synchronized int defaultLimit() { return plugin.getConfig().getInt("default-limit", 3); }
 
     public synchronized String successEmoji() { return plugin.getConfig().getString("emojis.success", "✅"); }
@@ -50,15 +50,20 @@ public final class Settings {
         for (int i = 0; i + 1 < kv.length; i += 2) {
             text = text.replace("{" + kv[i] + "}", kv[i + 1]);
         }
-        return text;
+        return text.replace("{success}", successEmoji()).replace("{failure}", failureEmoji());
+    }
+
+    /** In-game chat can't show Discord emojis: strip them (and leftover double spaces). */
+    public synchronized String plain(String text) {
+        return text.replace(successEmoji(), "").replace(failureEmoji(), "")
+                .replaceAll("<a?:\\w+:\\d+>", "").replaceAll("\\s{2,}", " ").trim();
     }
 
     public synchronized Component kickScreen(String player) {
         List<String> lines = plugin.getConfig().getStringList("kick-screen");
-        String invite = plugin.getConfig().getString("invite-link", "");
         Component out = Component.empty();
         for (int i = 0; i < lines.size(); i++) {
-            String line = lines.get(i).replace("{player}", player).replace("{invite}", invite);
+            String line = lines.get(i).replace("{player}", player);
             out = out.append(LEGACY.deserialize(line));
             if (i < lines.size() - 1) out = out.append(Component.newline());
         }

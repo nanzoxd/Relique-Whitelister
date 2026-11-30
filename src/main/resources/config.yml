@@ -1,62 +1,58 @@
-# ReliqueWhitelister
-# Setup: put your bot token + guild-id below, then run /rwl reload
+# ReliqueWhitelister - after editing run /rwl reload
 
-# Discord bot token (https://discord.com/developers/applications)
 bot-token: "YOUR_BOT_TOKEN_HERE"
+guild-id: "YOUR_SERVER_ID_HERE"      # the only server the bot works in
 
-# ANTI-ABUSE: the ONLY Discord server this bot works in.
-# If the bot is invited anywhere else, it leaves instantly and ignores all commands.
-guild-id: "YOUR_SERVER_ID_HERE"
-
-# Optional: channel where typing a Minecraft name whitelists it (leave "" to disable)
+# Optional: typing a Minecraft name in this channel whitelists it ("" = off)
 channel-id: ""
 
-# Whitelist on/off, ops always allowed in
-enabled: true
-bypass-ops: true
-kick-on-remove: true
-
-# How many players a member can whitelist if they have NO configured role
-# (0 = only members with a role below can whitelist)
+# Members without a configured role can whitelist this many players
 default-limit: 3
 
-# Custom roles - manage with /whitelist role add|remove|list (Discord) or /rwl role ... (game)
-# <roleId>: { name, limit, admin }   admin: true = unlimited + can remove anyone's players
+# Roles: <roleId>: { name, limit, admin }   (manage with /whitelist role ...)
 roles: {}
 
-# Reaction / reply emojis. Unicode (✅) or a custom emoji from YOUR server: <:name:123456789>
-# Change in Discord with /whitelist success-emoji and /whitelist failure-emoji
+# Unicode (✅) or a custom emoji of your server: <:name:123456789>
+# Change with /whitelist success-emoji and /whitelist failure-emoji
 emojis:
   success: "✅"
   failure: "⛔"
 
-# Link shown on the kick screen
-invite-link: "https://discord.gg/yourInvite"
+# How the bot answers
+replies:
+  ephemeral: true            # /whitelist replies are only visible to the member who used them
+  channel-delete-after: 10   # seconds until the bot's reply in the whitelist channel deletes itself (0 = keep)
+  dm: true                   # also send the member a private message (messages.dm-added) after a success
 
-# Custom whitelist screen. Supports & colors and &#RRGGBB hex. {player} {invite}
+# Kick screen for non-whitelisted players. & colors and &#RRGGBB. {player}
 kick-screen:
-  - "&cYou are currently not whitelisted on our network."
+  - "&cYou are not whitelisted on this server."
   - ""
-  - "&7Apply for access inside our community Discord:"
-  - "&e{invite}"
-  - ""
-  - "&7Thank you for your patience and interest!"
+  - "&7Apply in our Discord:"
+  - "&ehttps://discord.gg/yourInvite"
 
+# Every message the bot sends. Edit freely, add any emoji you like.
+# Placeholders: {success} {failure} (the emojis above), {player}, {user} (mention), {count}, {max}
+# The bot replies to the person's message in the whitelist channel with these too.
+# (Discord has no "only you can see this" for typed messages, only for slash commands:
+#  so channel replies auto-delete instead, see replies.channel-delete-after.)
 messages:
-  already-whitelisted: "This player is already whitelisted!"
-  limit-reached: "You have reached the maximum of {max} whitelisted players!"
-  whitelist-added: "Player {player} has been added to the whitelist!"
-  whitelist-removed: "Player {player} has been removed from the whitelist!"
-  player-not-found: "Player {player} is not on the whitelist!"
-  not-yours: "You can only remove players you whitelisted yourself!"
-  invalid-name: "\"{player}\" is not a valid Minecraft name!"
-  no-permission: "You don't have permission for this command!"
-  wrong-guild: "This bot only works in its home server."
-  bot-offline: "The Discord bot is not connected."
-  emoji-invalid: "That is not a valid emoji."
-  emoji-not-in-guild: "That custom emoji is not from this server."
-  emoji-set: "Emoji set to {emoji}"
-  role-added: "Role {role} saved (limit: {limit}, admin: {admin})."
-  role-removed: "Role {role} removed."
-  role-not-found: "That role is not configured."
+  whitelist-added: "{success} {user} `{player}` has been whitelisted! ({count}/{max})"
+  dm-added: "{success} Your account `{player}` is now whitelisted! Account link status ({count}/{max})"
+  whitelist-removed: "{success} `{player}` has been removed from the whitelist."
+  already-whitelisted: "{failure} `{player}` is already whitelisted."
+  limit-reached: "{failure} {user} you reached your limit of {max} players."
+  player-not-found: "{failure} `{player}` is not whitelisted."
+  not-yours: "{failure} You can only remove players you whitelisted yourself."
+  invalid-name: "{failure} `{player}` is not a valid Minecraft name."
+  no-permission: "{failure} You don't have permission for this."
+  list-header: "**Whitelisted players ({count})**"
   list-empty: "Nobody is whitelisted yet."
+  emoji-set: "{success} Emoji set to {emoji}"
+  emoji-invalid: "{failure} That is not a valid emoji."
+  emoji-not-in-guild: "{failure} That custom emoji is not from this server."
+  role-added: "{success} Role {role} saved (limit: {limit}, admin: {admin})."
+  role-removed: "{success} Role {role} removed."
+  role-not-found: "{failure} That role is not configured."
+  wrong-guild: "{failure} This bot only works in its home server."
+  bot-offline: "{failure} The Discord bot is not connected."
