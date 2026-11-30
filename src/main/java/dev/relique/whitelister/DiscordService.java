@@ -57,7 +57,7 @@ public final class DiscordService extends ListenerAdapter {
         }
         try {
             jda = JDABuilder.createLight(token, EnumSet.of(
-                            GatewayIntent.GUILDS, GatewayIntent.GUILD_MESSAGES, GatewayIntent.MESSAGE_CONTENT))
+                            GatewayIntent.GUILD_MESSAGES, GatewayIntent.MESSAGE_CONTENT))
                     .addEventListeners(this)
                     .build();
             jda.awaitReady();
