@@ -7,7 +7,6 @@ import net.dv8tion.jda.api.entities.Guild;
 import net.dv8tion.jda.api.entities.Member;
 import net.dv8tion.jda.api.entities.Message;
 import net.dv8tion.jda.api.entities.Role;
-import net.dv8tion.jda.api.entities.User;
 import net.dv8tion.jda.api.entities.emoji.CustomEmoji;
 import net.dv8tion.jda.api.entities.emoji.Emoji;
 import net.dv8tion.jda.api.events.guild.GuildJoinEvent;
@@ -58,7 +57,7 @@ public final class DiscordService extends ListenerAdapter {
         }
         try {
             jda = JDABuilder.createLight(token, EnumSet.of(
-                            GatewayIntent.GUILDS, GatewayIntent.GUILD_MESSAGES, GatewayIntent.MESSAGE_CONTENT))
+                            GatewayIntent.GUILD_MESSAGES, GatewayIntent.MESSAGE_CONTENT))
                     .addEventListeners(this)
                     .build();
             jda.awaitReady();
@@ -167,7 +166,7 @@ public final class DiscordService extends ListenerAdapter {
 
         if ("role".equals(e.getSubcommandGroup())) {
             if (!manager) {
-                ephemeral(e, s.msg("no-permission"));
+                ephemeral(e, s.failureEmoji() + " " + s.msg("no-permission"));
                 return;
             }
             handleRole(e, sub);
@@ -179,13 +178,12 @@ public final class DiscordService extends ListenerAdapter {
                 String name = Objects.requireNonNull(e.getOption("player")).getAsString().trim();
                 int limit = admin ? Integer.MAX_VALUE : s.limitFor(roleIds);
                 WhitelistActions.Result r = actions.add(name, m.getIdLong(), limit);
-                e.reply(r.text()).setEphemeral(s.ephemeral() || !r.ok()).queue();
-                if (r.ok()) dm(e.getUser(), actions.dmText(name, m.getIdLong(), limit));
+                e.reply((r.ok() ? s.successEmoji() : s.failureEmoji()) + " " + r.text()).setEphemeral(!r.ok()).queue();
             }
             case "remove" -> {
                 String name = Objects.requireNonNull(e.getOption("player")).getAsString().trim();
                 WhitelistActions.Result r = actions.remove(name, m.getIdLong(), admin);
-                e.reply(r.text()).setEphemeral(s.ephemeral() || !r.ok()).queue();
+                e.reply((r.ok() ? s.successEmoji() : s.failureEmoji()) + " " + r.text()).setEphemeral(!r.ok()).queue();
             }
             case "list" -> {
                 List<WhitelistStore.Entry> list = admin ? store.all() : store.ownedBy(m.getIdLong());
@@ -193,7 +191,7 @@ public final class DiscordService extends ListenerAdapter {
             }
             case "success-emoji", "failure-emoji" -> {
                 if (!manager) {
-                    ephemeral(e, s.msg("no-permission"));
+                    ephemeral(e, s.failureEmoji() + " " + s.msg("no-permission"));
                     return;
                 }
                 boolean success = sub.equals("success-emoji");
@@ -211,13 +209,14 @@ public final class DiscordService extends ListenerAdapter {
                 int limit = e.getOption("limit") != null ? e.getOption("limit").getAsInt() : s.defaultLimit();
                 boolean admin = e.getOption("admin") != null && e.getOption("admin").getAsBoolean();
                 s.addRole(role.getIdLong(), role.getName(), limit, admin);
-                ephemeral(e, s.msg("role-added", "role", role.getAsMention(),
+                ephemeral(e, s.successEmoji() + " " + s.msg("role-added", "role", role.getAsMention(),
                         "limit", String.valueOf(limit), "admin", String.valueOf(admin)));
             }
             case "remove" -> {
                 Role role = Objects.requireNonNull(e.getOption("role")).getAsRole();
                 boolean ok = s.removeRole(role.getIdLong());
-                ephemeral(e, ok ? s.msg("role-removed", "role", role.getAsMention()) : s.msg("role-not-found"));
+                ephemeral(e, ok ? s.successEmoji() + " " + s.msg("role-removed", "role", role.getAsMention())
+                        : s.failureEmoji() + " " + s.msg("role-not-found"));
             }
             case "list" -> {
                 StringBuilder sb = new StringBuilder("**Whitelist roles** (default limit: " + s.defaultLimit() + ")\n");
@@ -235,7 +234,7 @@ public final class DiscordService extends ListenerAdapter {
 
     private String buildList(List<WhitelistStore.Entry> list, boolean showOwner) {
         if (list.isEmpty()) return s.msg("list-empty");
-        StringBuilder sb = new StringBuilder(s.msg("list-header", "count", String.valueOf(list.size())) + "\n");
+        StringBuilder sb = new StringBuilder("**Whitelisted players (" + list.size() + ")**\n");
         int shown = 0;
         for (WhitelistStore.Entry en : list) {
             String line = "- `" + en.name() + "`" + (showOwner && en.owner() != 0L ? " by <@" + en.owner() + ">" : "") + "\n";
@@ -296,12 +295,6 @@ public final class DiscordService extends ListenerAdapter {
 
     // ------------------------------------------------------------ channel mode
 
-    /** Private message to the member (silently skipped if their DMs are closed or replies.dm is off). */
-    private void dm(User user, String text) {
-        if (!s.dmEnabled()) return;
-        user.openPrivateChannel().flatMap(c -> c.sendMessage(text)).queue(null, err -> {});
-    }
-
     private void react(Message msg, boolean success) {
         String raw = success ? s.successEmoji() : s.failureEmoji();
         Emoji emoji;
@@ -330,11 +323,6 @@ public final class DiscordService extends ListenerAdapter {
 
         WhitelistActions.Result r = actions.add(name, m.getIdLong(), limit);
         react(e.getMessage(), r.ok());
-        int secs = s.deleteAfter();
-        e.getMessage().reply(r.text()).mentionRepliedUser(false)
-                .setAllowedMentions(EnumSet.noneOf(Message.MentionType.class))
-                .queue(sent -> { if (secs > 0) sent.delete().queueAfter(secs, TimeUnit.SECONDS, null, err -> {}); },
-                        err -> {});
-        if (r.ok()) dm(e.getAuthor(), actions.dmText(name, m.getIdLong(), limit));
+        if (!r.ok()) e.getMessage().reply(r.text()).mentionRepliedUser(false).queue(null, err -> {});
     }
 }
