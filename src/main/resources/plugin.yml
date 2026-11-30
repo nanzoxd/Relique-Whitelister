@@ -1,0 +1,20 @@
+name: ReliqueWhitelister
+version: '${project.version}'
+main: dev.relique.whitelister.ReliqueWhitelister
+api-version: '1.21'
+author: Relique
+description: Discord-powered whitelist with custom roles, custom emojis and a custom kick screen
+libraries:
+  - net.dv8tion:JDA:5.2.2
+
+commands:
+  reliquewhitelist:
+    description: ReliqueWhitelister admin command
+    usage: /<command> <add|remove|list|reload|successemoji|failureemoji|role>
+    aliases: [rwl, rwhitelist]
+    permission: reliquewhitelister.admin
+
+permissions:
+  reliquewhitelister.admin:
+    description: Use /reliquewhitelist
+    default: op

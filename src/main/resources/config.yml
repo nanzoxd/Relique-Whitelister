@@ -1,0 +1,62 @@
+# ReliqueWhitelister
+# Setup: put your bot token + guild-id below, then run /rwl reload
+
+# Discord bot token (https://discord.com/developers/applications)
+bot-token: "YOUR_BOT_TOKEN_HERE"
+
+# ANTI-ABUSE: the ONLY Discord server this bot works in.
+# If the bot is invited anywhere else, it leaves instantly and ignores all commands.
+guild-id: "YOUR_SERVER_ID_HERE"
+
+# Optional: channel where typing a Minecraft name whitelists it (leave "" to disable)
+channel-id: ""
+
+# Whitelist on/off, ops always allowed in
+enabled: true
+bypass-ops: true
+kick-on-remove: true
+
+# How many players a member can whitelist if they have NO configured role
+# (0 = only members with a role below can whitelist)
+default-limit: 3
+
+# Custom roles - manage with /whitelist role add|remove|list (Discord) or /rwl role ... (game)
+# <roleId>: { name, limit, admin }   admin: true = unlimited + can remove anyone's players
+roles: {}
+
+# Reaction / reply emojis. Unicode (✅) or a custom emoji from YOUR server: <:name:123456789>
+# Change in Discord with /whitelist success-emoji and /whitelist failure-emoji
+emojis:
+  success: "✅"
+  failure: "⛔"
+
+# Link shown on the kick screen
+invite-link: "https://discord.gg/yourInvite"
+
+# Custom whitelist screen. Supports & colors and &#RRGGBB hex. {player} {invite}
+kick-screen:
+  - "&cYou are currently not whitelisted on our network."
+  - ""
+  - "&7Apply for access inside our community Discord:"
+  - "&e{invite}"
+  - ""
+  - "&7Thank you for your patience and interest!"
+
+messages:
+  already-whitelisted: "This player is already whitelisted!"
+  limit-reached: "You have reached the maximum of {max} whitelisted players!"
+  whitelist-added: "Player {player} has been added to the whitelist!"
+  whitelist-removed: "Player {player} has been removed from the whitelist!"
+  player-not-found: "Player {player} is not on the whitelist!"
+  not-yours: "You can only remove players you whitelisted yourself!"
+  invalid-name: "\"{player}\" is not a valid Minecraft name!"
+  no-permission: "You don't have permission for this command!"
+  wrong-guild: "This bot only works in its home server."
+  bot-offline: "The Discord bot is not connected."
+  emoji-invalid: "That is not a valid emoji."
+  emoji-not-in-guild: "That custom emoji is not from this server."
+  emoji-set: "Emoji set to {emoji}"
+  role-added: "Role {role} saved (limit: {limit}, admin: {admin})."
+  role-removed: "Role {role} removed."
+  role-not-found: "That role is not configured."
+  list-empty: "Nobody is whitelisted yet."
