@@ -144,6 +144,11 @@ public final class DiscordService extends ListenerAdapter {
         g.updateCommands().addCommands(buildCommand()).queue(null, err -> log.warning("Command registration failed: " + err.getMessage()));
     }
 
+    private void dm(long userId, String text) {
+        if (!s.dmEnabled() || jda == null) return;
+        V2.dm(s, jda, userId, text);
+    }
+
     private void ephemeral(SlashCommandInteractionEvent e, String text) {
         V2.reply(s, e, text, true);
     }
@@ -178,12 +183,13 @@ public final class DiscordService extends ListenerAdapter {
                 String name = Objects.requireNonNull(e.getOption("player")).getAsString().trim();
                 int limit = admin ? Integer.MAX_VALUE : s.limitFor(roleIds);
                 WhitelistActions.Result r = actions.add(name, m.getIdLong(), limit);
-                V2.reply(s, e, (r.ok() ? s.successEmoji() : s.failureEmoji()) + " " + r.text(), !r.ok());
+                V2.reply(s, e, (r.ok() ? s.successEmoji() : s.failureEmoji()) + " " + r.text(), s.ephemeral() || !r.ok());
+                if (r.ok()) dm(e.getUser().getIdLong(), actions.dmText(name, m.getIdLong(), limit));
             }
             case "remove" -> {
                 String name = Objects.requireNonNull(e.getOption("player")).getAsString().trim();
                 WhitelistActions.Result r = actions.remove(name, m.getIdLong(), admin);
-                V2.reply(s, e, (r.ok() ? s.successEmoji() : s.failureEmoji()) + " " + r.text(), !r.ok());
+                V2.reply(s, e, (r.ok() ? s.successEmoji() : s.failureEmoji()) + " " + r.text(), s.ephemeral() || !r.ok());
             }
             case "list" -> {
                 List<WhitelistStore.Entry> list = admin ? store.all() : store.ownedBy(m.getIdLong());
@@ -323,6 +329,7 @@ public final class DiscordService extends ListenerAdapter {
 
         WhitelistActions.Result r = actions.add(name, m.getIdLong(), limit);
         react(e.getMessage(), r.ok());
-        if (!r.ok()) V2.channelReply(s, e.getChannel().getIdLong(), e.getMessageIdLong(), r.text());
+        if (r.ok()) dm(m.getIdLong(), actions.dmText(name, m.getIdLong(), limit));
+        if (!r.ok()) V2.channelReply(s, e.getChannel().getIdLong(), e.getMessageIdLong(), (r.ok() ? s.successEmoji() : s.failureEmoji()) + " " + r.text(), s.deleteAfter());
     }
 }

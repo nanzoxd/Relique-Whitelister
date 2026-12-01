@@ -32,14 +32,15 @@ public final class V2 {
         return DataArray.empty().add(box);
     }
 
-    private static void send(String method, String url, String authToken, DataObject body) {
+    private static java.util.concurrent.CompletableFuture<HttpResponse<String>> send(String method, String url, String authToken, DataObject body) {
         HttpRequest.Builder b = HttpRequest.newBuilder(URI.create(url))
                 .header("Content-Type", "application/json")
                 .method(method, HttpRequest.BodyPublishers.ofString(body.toString()));
         if (authToken != null) b.header("Authorization", "Bot " + authToken);
-        HTTP.sendAsync(b.build(), HttpResponse.BodyHandlers.ofString()).thenAccept(r -> {
-            if (r.statusCode() >= 300) LOG.warning("Discord reply failed (" + r.statusCode() + "): " + r.body());
-        }).exceptionally(ex -> { LOG.warning("Discord reply failed: " + ex.getMessage()); return null; });
+        return HTTP.sendAsync(b.build(), HttpResponse.BodyHandlers.ofString()).whenComplete((r, ex) -> {
+            if (ex != null) LOG.warning("Discord request failed: " + ex.getMessage());
+            else if (r.statusCode() >= 300) LOG.warning("Discord request failed (" + r.statusCode() + "): " + r.body());
+        });
     }
 
     /** First reply to a slash command. */
@@ -60,12 +61,31 @@ public final class V2 {
     }
 
     /** Reply to a message in a channel, without pinging. */
-    public static void channelReply(Settings s, long channelId, long messageId, String text) {
+    public static void channelReply(Settings s, long channelId, long messageId, String text, int deleteAfterSeconds) {
         DataObject body = DataObject.empty()
                 .put("flags", V2_FLAG)
                 .put("components", components(s, text))
                 .put("message_reference", DataObject.empty().put("message_id", String.valueOf(messageId)))
                 .put("allowed_mentions", DataObject.empty().put("parse", DataArray.empty()));
-        send("POST", API + "/channels/" + channelId + "/messages", s.token(), body);
+        post(s, channelId, body, deleteAfterSeconds);
+    }
+
+    /** Private message to a user (silently ignored if their DMs are closed). */
+    public static void dm(Settings s, net.dv8tion.jda.api.JDA jda, long userId, String text) {
+        jda.openPrivateChannelById(userId).queue(pc -> {
+            DataObject body = DataObject.empty().put("flags", V2_FLAG).put("components", components(s, text));
+            post(s, pc.getIdLong(), body, 0);
+        }, err -> {});
+    }
+
+    private static void post(Settings s, long channelId, DataObject body, int deleteAfterSeconds) {
+        send("POST", API + "/channels/" + channelId + "/messages", s.token(), body).thenAccept(r -> {
+            if (deleteAfterSeconds <= 0 || r.statusCode() >= 300) return;
+            try {
+                String id = DataObject.fromJson(r.body()).getString("id");
+                java.util.concurrent.CompletableFuture.delayedExecutor(deleteAfterSeconds, java.util.concurrent.TimeUnit.SECONDS)
+                        .execute(() -> send("DELETE", API + "/channels/" + channelId + "/messages/" + id, s.token(), DataObject.empty()));
+            } catch (Exception ex) { LOG.warning("Could not schedule delete: " + ex.getMessage()); }
+        });
     }
 }
