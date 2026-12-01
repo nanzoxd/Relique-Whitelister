@@ -7,6 +7,7 @@ import net.dv8tion.jda.api.entities.Guild;
 import net.dv8tion.jda.api.entities.Member;
 import net.dv8tion.jda.api.entities.Message;
 import net.dv8tion.jda.api.entities.Role;
+import net.dv8tion.jda.api.entities.UserSnowflake;
 import net.dv8tion.jda.api.entities.emoji.CustomEmoji;
 import net.dv8tion.jda.api.entities.emoji.Emoji;
 import net.dv8tion.jda.api.events.guild.GuildJoinEvent;
@@ -144,6 +145,32 @@ public final class DiscordService extends ListenerAdapter {
         g.updateCommands().addCommands(buildCommand()).queue(null, err -> log.warning("Command registration failed: " + err.getMessage()));
     }
 
+    private void giveRole(long userId) {
+        Role role = whitelistRole();
+        if (role == null) return;
+        role.getGuild().addRoleToMember(UserSnowflake.fromId(userId), role)
+                .queue(null, err -> log.warning("Could not give the whitelisted role: " + err.getMessage()));
+    }
+
+    /** Takes the role away once the person has no whitelisted accounts left. */
+    private void dropRoleIfEmpty(long userId) {
+        if (userId == 0L || !store.ownedBy(userId).isEmpty()) return;
+        Role role = whitelistRole();
+        if (role == null) return;
+        role.getGuild().removeRoleFromMember(UserSnowflake.fromId(userId), role)
+                .queue(null, err -> log.warning("Could not remove the whitelisted role: " + err.getMessage()));
+    }
+
+    private Role whitelistRole() {
+        long rid = s.whitelistedRoleId();
+        if (rid == 0L || jda == null) return null;
+        Guild g = jda.getGuildById(s.guildId());
+        if (g == null) return null;
+        Role role = g.getRoleById(rid);
+        if (role == null) log.warning("whitelisted-role-id " + rid + " was not found in the server.");
+        return role;
+    }
+
     private void dm(long userId, String text) {
         if (!s.dmEnabled() || jda == null) return;
         V2.dm(s, jda, userId, text);
@@ -181,14 +208,17 @@ public final class DiscordService extends ListenerAdapter {
         switch (sub) {
             case "add" -> {
                 String name = Objects.requireNonNull(e.getOption("player")).getAsString().trim();
-                int limit = admin ? Integer.MAX_VALUE : s.limitFor(roleIds);
+                int limit = s.limitFor(m.getIdLong(), admin, roleIds);
                 WhitelistActions.Result r = actions.add(name, m.getIdLong(), limit);
                 V2.reply(s, e, (r.ok() ? s.successEmoji() : s.failureEmoji()) + " " + r.text(), s.ephemeral() || !r.ok());
-                if (r.ok()) dm(e.getUser().getIdLong(), actions.dmText(name, m.getIdLong(), limit));
+                if (r.ok()) { giveRole(m.getIdLong()); dm(e.getUser().getIdLong(), actions.dmText(name, m.getIdLong(), limit)); }
             }
             case "remove" -> {
                 String name = Objects.requireNonNull(e.getOption("player")).getAsString().trim();
+                WhitelistStore.Entry before = store.get(name);
+                long entryOwner = before == null ? 0L : before.owner();
                 WhitelistActions.Result r = actions.remove(name, m.getIdLong(), admin);
+                if (r.ok()) dropRoleIfEmpty(entryOwner);
                 V2.reply(s, e, (r.ok() ? s.successEmoji() : s.failureEmoji()) + " " + r.text(), s.ephemeral() || !r.ok());
             }
             case "list" -> {
@@ -324,12 +354,11 @@ public final class DiscordService extends ListenerAdapter {
         if (name.isEmpty()) return;
 
         List<Long> roleIds = m.getRoles().stream().map(Role::getIdLong).toList();
-        boolean admin = m.hasPermission(Permission.MANAGE_SERVER) || s.isAdminRole(roleIds) || s.isUnlimitedUser(m.getIdLong());
-        int limit = admin ? Integer.MAX_VALUE : s.limitFor(roleIds);
+        int limit = s.typedLimitFor(roleIds); // typing names always follows the configured limit; staff use /whitelist add for extra
 
         WhitelistActions.Result r = actions.add(name, m.getIdLong(), limit);
         react(e.getMessage(), r.ok());
-        if (r.ok()) dm(m.getIdLong(), actions.dmText(name, m.getIdLong(), limit));
+        if (r.ok()) { giveRole(m.getIdLong()); dm(m.getIdLong(), actions.dmText(name, m.getIdLong(), limit)); }
         if (!r.ok()) V2.channelReply(s, e.getChannel().getIdLong(), e.getMessageIdLong(), (r.ok() ? s.successEmoji() : s.failureEmoji()) + " " + r.text(), s.deleteAfter());
     }
 }

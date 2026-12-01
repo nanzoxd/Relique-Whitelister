@@ -40,6 +40,20 @@ public final class Settings {
         if (c.isEmpty()) return null;
         try { return java.awt.Color.decode(c.startsWith("#") ? c : "#" + c); } catch (Exception ex) { return null; }
     }
+    /** whitelisted-role-id: Discord role given after a successful whitelist ("" / 0 = off). */
+    public synchronized long whitelistedRoleId() {
+        try { return Long.parseLong(plugin.getConfig().getString("whitelisted-role-id", "").trim()); } catch (Exception ex) { return 0L; }
+    }
+    /** admin-limit: how many accounts admins (Manage Server / admin roles) can whitelist. -1 = unlimited. */
+    public synchronized int adminLimit() {
+        int v = plugin.getConfig().getInt("admin-limit", -1);
+        return v < 0 ? Integer.MAX_VALUE : v;
+    }
+    /** Limit for a member: unlimited-user-ids are always unlimited, admins use admin-limit, others their role/default limit. */
+    public int limitFor(long userId, boolean admin, Collection<Long> roleIds) {
+        if (isUnlimitedUser(userId)) return Integer.MAX_VALUE;
+        return admin ? adminLimit() : limitFor(roleIds);
+    }
     public synchronized boolean dmEnabled() { return plugin.getConfig().getBoolean("replies.dm", true); }
     public synchronized int defaultLimit() { return plugin.getConfig().getInt("default-limit", 3); }
 
@@ -118,6 +132,16 @@ public final class Settings {
             if (r.admin() && roleIds.contains(r.id())) return true;
         }
         return false;
+    }
+
+    /** Limit for names typed in the whitelist channel: always the configured role/default limit, admins included. */
+    public synchronized int typedLimitFor(Collection<Long> roleIds) {
+        int best = -1;
+        for (RoleInfo r : roles()) {
+            if (roleIds.contains(r.id())) best = Math.max(best, r.limit());
+        }
+        if (best < 0) best = defaultLimit();
+        return best < 0 ? Integer.MAX_VALUE : best;
     }
 
     /** Highest limit among the member's configured roles, or the default limit. */
