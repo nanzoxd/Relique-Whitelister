@@ -3,8 +3,15 @@
 bot-token: "YOUR_BOT_TOKEN_HERE"
 guild-id: "YOUR_SERVER_ID_HERE"      # the only server the bot works in
 
+# Discord role given after a successful whitelist, removed when the member has no whitelisted accounts left ("" = off)
+whitelisted-role-id: ''
+
 # Optional: typing a Minecraft name in this channel whitelists it ("" = off)
 channel-id: ""
+
+# Players admins (Manage Server / admin roles) can whitelist with the /whitelist add command. -1 = unlimited.
+# Names typed in the whitelist channel always follow the role/default limit, for everyone.
+admin-limit: -1
 
 # Members without a configured role can whitelist this many players
 default-limit: 3             # -1 = unlimited for everyone
