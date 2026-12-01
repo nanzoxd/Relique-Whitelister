@@ -145,7 +145,7 @@ public final class DiscordService extends ListenerAdapter {
     }
 
     private void ephemeral(SlashCommandInteractionEvent e, String text) {
-        e.replyComponents(V2.box(s, text)).useComponentsV2().setEphemeral(true).queue(null, err -> log.warning("Reply failed: " + err.getMessage()));
+        V2.reply(s, e, text, true);
     }
 
     @Override
@@ -178,12 +178,12 @@ public final class DiscordService extends ListenerAdapter {
                 String name = Objects.requireNonNull(e.getOption("player")).getAsString().trim();
                 int limit = admin ? Integer.MAX_VALUE : s.limitFor(roleIds);
                 WhitelistActions.Result r = actions.add(name, m.getIdLong(), limit);
-                e.replyComponents(V2.box(s, (r.ok() ? s.successEmoji() : s.failureEmoji()) + " " + r.text())).useComponentsV2().setEphemeral(!r.ok()).queue(null, err -> log.warning("Reply failed: " + err.getMessage()));
+                V2.reply(s, e, (r.ok() ? s.successEmoji() : s.failureEmoji()) + " " + r.text(), !r.ok());
             }
             case "remove" -> {
                 String name = Objects.requireNonNull(e.getOption("player")).getAsString().trim();
                 WhitelistActions.Result r = actions.remove(name, m.getIdLong(), admin);
-                e.replyComponents(V2.box(s, (r.ok() ? s.successEmoji() : s.failureEmoji()) + " " + r.text())).useComponentsV2().setEphemeral(!r.ok()).queue(null, err -> log.warning("Reply failed: " + err.getMessage()));
+                V2.reply(s, e, (r.ok() ? s.successEmoji() : s.failureEmoji()) + " " + r.text(), !r.ok());
             }
             case "list" -> {
                 List<WhitelistStore.Entry> list = admin ? store.all() : store.ownedBy(m.getIdLong());
@@ -196,7 +196,7 @@ public final class DiscordService extends ListenerAdapter {
                 }
                 boolean success = sub.equals("success-emoji");
                 String raw = Objects.requireNonNull(e.getOption("emoji")).getAsString().trim();
-                e.deferReply(true).queue(hook -> setEmoji(success, raw, text -> hook.sendMessageComponents(V2.box(s, text)).useComponentsV2().queue()));
+                e.deferReply(true).queue(hook -> setEmoji(success, raw, text -> V2.editOriginal(s, e, text)));
             }
             default -> ephemeral(e, "Unknown subcommand.");
         }
@@ -323,6 +323,6 @@ public final class DiscordService extends ListenerAdapter {
 
         WhitelistActions.Result r = actions.add(name, m.getIdLong(), limit);
         react(e.getMessage(), r.ok());
-        if (!r.ok()) e.getMessage().replyComponents(V2.box(s, r.text())).useComponentsV2().mentionRepliedUser(false).queue(null, err -> {});
+        if (!r.ok()) V2.channelReply(s, e.getChannel().getIdLong(), e.getMessageIdLong(), r.text());
     }
 }

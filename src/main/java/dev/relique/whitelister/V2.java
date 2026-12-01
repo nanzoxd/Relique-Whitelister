@@ -1,26 +1,71 @@
 package dev.relique.whitelister;
 
-import net.dv8tion.jda.api.components.container.Container;
-import net.dv8tion.jda.api.components.separator.Separator;
-import net.dv8tion.jda.api.components.textdisplay.TextDisplay;
+import net.dv8tion.jda.api.events.interaction.command.SlashCommandInteractionEvent;
+import net.dv8tion.jda.api.utils.data.DataArray;
+import net.dv8tion.jda.api.utils.data.DataObject;
 
-/** Components V2 container (same look as the Relique bot): text inside a container, no side line by default. */
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.util.logging.Logger;
+
+/**
+ * Sends Components V2 containers (same look as the Relique bot) straight through the Discord REST API,
+ * so it works with any JDA version. Text only, no side line unless replies.accent-color is set.
+ */
 public final class V2 {
+    private static final HttpClient HTTP = HttpClient.newHttpClient();
+    private static final Logger LOG = Logger.getLogger("ReliqueWhitelister");
+    private static final String API = "https://discord.com/api/v10";
+    private static final int V2_FLAG = 1 << 15;   // IS_COMPONENTS_V2
+    private static final int EPHEMERAL = 1 << 6;
+
     private V2() {}
 
-    /** Container with the text. Lines starting with "## " / "### " render as headings. */
-    public static Container box(Settings s, String text) {
+    private static DataArray components(Settings s, String text) {
         if (text.length() > 3900) text = text.substring(0, 3900);
-        Container c = Container.of(TextDisplay.of(text));
-        java.awt.Color accent = s.accentColor();
-        return accent == null ? c : c.withAccentColor(accent);
+        DataObject td = DataObject.empty().put("type", 10).put("content", text);
+        DataObject box = DataObject.empty().put("type", 17).put("components", DataArray.empty().add(td));
+        java.awt.Color c = s.accentColor();
+        if (c != null) box.put("accent_color", c.getRGB() & 0xFFFFFF);
+        return DataArray.empty().add(box);
     }
 
-    /** Container with a heading, a divider and a body. */
-    public static Container titled(Settings s, String title, String body) {
-        String b = body.length() > 3800 ? body.substring(0, 3800) : body;
-        Container c = Container.of(TextDisplay.of("## " + title), Separator.createDivider(Separator.Spacing.SMALL), TextDisplay.of(b));
-        java.awt.Color accent = s.accentColor();
-        return accent == null ? c : c.withAccentColor(accent);
+    private static void send(String method, String url, String authToken, DataObject body) {
+        HttpRequest.Builder b = HttpRequest.newBuilder(URI.create(url))
+                .header("Content-Type", "application/json")
+                .method(method, HttpRequest.BodyPublishers.ofString(body.toString()));
+        if (authToken != null) b.header("Authorization", "Bot " + authToken);
+        HTTP.sendAsync(b.build(), HttpResponse.BodyHandlers.ofString()).thenAccept(r -> {
+            if (r.statusCode() >= 300) LOG.warning("Discord reply failed (" + r.statusCode() + "): " + r.body());
+        }).exceptionally(ex -> { LOG.warning("Discord reply failed: " + ex.getMessage()); return null; });
+    }
+
+    /** First reply to a slash command. */
+    public static void reply(Settings s, SlashCommandInteractionEvent e, String text, boolean ephemeral) {
+        DataObject data = DataObject.empty()
+                .put("flags", V2_FLAG | (ephemeral ? EPHEMERAL : 0))
+                .put("components", components(s, text));
+        DataObject body = DataObject.empty().put("type", 4).put("data", data);
+        send("POST", API + "/interactions/" + e.getInteraction().getId() + "/" + e.getToken() + "/callback", null, body);
+    }
+
+    /** Fills in a reply that was started with deferReply(). */
+    public static void editOriginal(Settings s, SlashCommandInteractionEvent e, String text) {
+        DataObject body = DataObject.empty()
+                .put("flags", V2_FLAG)
+                .put("components", components(s, text));
+        send("PATCH", API + "/webhooks/" + e.getJDA().getSelfUser().getId() + "/" + e.getToken() + "/messages/@original", null, body);
+    }
+
+    /** Reply to a message in a channel, without pinging. */
+    public static void channelReply(Settings s, long channelId, long messageId, String text) {
+        DataObject body = DataObject.empty()
+                .put("flags", V2_FLAG)
+                .put("components", components(s, text))
+                .put("message_reference", DataObject.empty().put("message_id", String.valueOf(messageId)))
+                .put("allowed_mentions", DataObject.empty().put("parse", DataArray.empty()));
+        send("POST", API + "/channels/" + channelId + "/messages", s.token(), body);
     }
 }
