@@ -34,6 +34,12 @@ public final class Settings {
     public synchronized long channelId() { return parse(plugin.getConfig().getString("channel-id", "")); }
     public synchronized boolean ephemeral() { return plugin.getConfig().getBoolean("replies.ephemeral", true); }
     public synchronized int deleteAfter() { return Math.max(0, plugin.getConfig().getInt("replies.channel-delete-after", 10)); }
+    /** replies.accent-color: "" = no coloured side line (same as Relique bot), or a hex like "#2ecc71". */
+    public synchronized java.awt.Color accentColor() {
+        String c = plugin.getConfig().getString("replies.accent-color", "").trim();
+        if (c.isEmpty()) return null;
+        try { return java.awt.Color.decode(c.startsWith("#") ? c : "#" + c); } catch (Exception ex) { return null; }
+    }
     public synchronized boolean dmEnabled() { return plugin.getConfig().getBoolean("replies.dm", true); }
     public synchronized int defaultLimit() { return plugin.getConfig().getInt("default-limit", 3); }
 
@@ -99,6 +105,14 @@ public final class Settings {
         return true;
     }
 
+    /** Discord user IDs listed under unlimited-user-ids in config.yml: no limit, can remove anyone's players. */
+    public synchronized boolean isUnlimitedUser(long userId) {
+        for (String s : plugin.getConfig().getStringList("unlimited-user-ids")) {
+            if (s.trim().equals(String.valueOf(userId))) return true;
+        }
+        return false;
+    }
+
     public synchronized boolean isAdminRole(Collection<Long> roleIds) {
         for (RoleInfo r : roles()) {
             if (r.admin() && roleIds.contains(r.id())) return true;
@@ -114,6 +128,8 @@ public final class Settings {
             if (r.admin()) return Integer.MAX_VALUE;
             best = Math.max(best, r.limit());
         }
-        return best >= 0 ? best : defaultLimit();
+        int def = defaultLimit();
+        if (best < 0) best = def;
+        return best < 0 ? Integer.MAX_VALUE : best; // -1 = unlimited
     }
 }

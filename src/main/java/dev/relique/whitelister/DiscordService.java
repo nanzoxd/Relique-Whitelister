@@ -144,8 +144,8 @@ public final class DiscordService extends ListenerAdapter {
         g.updateCommands().addCommands(buildCommand()).queue(null, err -> log.warning("Command registration failed: " + err.getMessage()));
     }
 
-    private static void ephemeral(SlashCommandInteractionEvent e, String text) {
-        e.reply(text).setEphemeral(true).queue();
+    private void ephemeral(SlashCommandInteractionEvent e, String text) {
+        e.replyComponents(V2.box(s, text)).useComponentsV2().setEphemeral(true).queue(null, err -> log.warning("Reply failed: " + err.getMessage()));
     }
 
     @Override
@@ -162,7 +162,7 @@ public final class DiscordService extends ListenerAdapter {
 
         List<Long> roleIds = m.getRoles().stream().map(Role::getIdLong).toList();
         boolean manager = m.hasPermission(Permission.MANAGE_SERVER);
-        boolean admin = manager || s.isAdminRole(roleIds);
+        boolean admin = manager || s.isAdminRole(roleIds) || s.isUnlimitedUser(m.getIdLong());
 
         if ("role".equals(e.getSubcommandGroup())) {
             if (!manager) {
@@ -178,12 +178,12 @@ public final class DiscordService extends ListenerAdapter {
                 String name = Objects.requireNonNull(e.getOption("player")).getAsString().trim();
                 int limit = admin ? Integer.MAX_VALUE : s.limitFor(roleIds);
                 WhitelistActions.Result r = actions.add(name, m.getIdLong(), limit);
-                e.reply((r.ok() ? s.successEmoji() : s.failureEmoji()) + " " + r.text()).setEphemeral(!r.ok()).queue();
+                e.replyComponents(V2.box(s, (r.ok() ? s.successEmoji() : s.failureEmoji()) + " " + r.text())).useComponentsV2().setEphemeral(!r.ok()).queue(null, err -> log.warning("Reply failed: " + err.getMessage()));
             }
             case "remove" -> {
                 String name = Objects.requireNonNull(e.getOption("player")).getAsString().trim();
                 WhitelistActions.Result r = actions.remove(name, m.getIdLong(), admin);
-                e.reply((r.ok() ? s.successEmoji() : s.failureEmoji()) + " " + r.text()).setEphemeral(!r.ok()).queue();
+                e.replyComponents(V2.box(s, (r.ok() ? s.successEmoji() : s.failureEmoji()) + " " + r.text())).useComponentsV2().setEphemeral(!r.ok()).queue(null, err -> log.warning("Reply failed: " + err.getMessage()));
             }
             case "list" -> {
                 List<WhitelistStore.Entry> list = admin ? store.all() : store.ownedBy(m.getIdLong());
@@ -196,7 +196,7 @@ public final class DiscordService extends ListenerAdapter {
                 }
                 boolean success = sub.equals("success-emoji");
                 String raw = Objects.requireNonNull(e.getOption("emoji")).getAsString().trim();
-                e.deferReply(true).queue(hook -> setEmoji(success, raw, text -> hook.sendMessage(text).queue()));
+                e.deferReply(true).queue(hook -> setEmoji(success, raw, text -> hook.sendMessageComponents(V2.box(s, text)).useComponentsV2().queue()));
             }
             default -> ephemeral(e, "Unknown subcommand.");
         }
@@ -318,11 +318,11 @@ public final class DiscordService extends ListenerAdapter {
         if (name.isEmpty()) return;
 
         List<Long> roleIds = m.getRoles().stream().map(Role::getIdLong).toList();
-        boolean admin = m.hasPermission(Permission.MANAGE_SERVER) || s.isAdminRole(roleIds);
+        boolean admin = m.hasPermission(Permission.MANAGE_SERVER) || s.isAdminRole(roleIds) || s.isUnlimitedUser(m.getIdLong());
         int limit = admin ? Integer.MAX_VALUE : s.limitFor(roleIds);
 
         WhitelistActions.Result r = actions.add(name, m.getIdLong(), limit);
         react(e.getMessage(), r.ok());
-        if (!r.ok()) e.getMessage().reply(r.text()).mentionRepliedUser(false).queue(null, err -> {});
+        if (!r.ok()) e.getMessage().replyComponents(V2.box(s, r.text())).useComponentsV2().mentionRepliedUser(false).queue(null, err -> {});
     }
 }
