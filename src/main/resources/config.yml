@@ -7,7 +7,10 @@ guild-id: "YOUR_SERVER_ID_HERE"      # the only server the bot works in
 channel-id: ""
 
 # Members without a configured role can whitelist this many players
-default-limit: 3
+default-limit: 3             # -1 = unlimited for everyone
+
+# Discord user IDs with NO limit (owner/admins). Right-click your profile -> Copy User ID
+unlimited-user-ids: []
 
 # Roles: <roleId>: { name, limit, admin }   (manage with /whitelist role ...)
 roles: {}
@@ -22,6 +25,7 @@ emojis:
 replies:
   ephemeral: true            # /whitelist replies are only visible to the member who used them
   channel-delete-after: 10   # seconds until the bot's reply in the whitelist channel deletes itself (0 = keep)
+  accent-color: ""           # "" = no coloured side line (like Relique bot). Or "#2ecc71"
   dm: true                   # also send the member a private message (messages.dm-added) after a success
 
 # Kick screen for non-whitelisted players. & colors and &#RRGGBB. {player}
