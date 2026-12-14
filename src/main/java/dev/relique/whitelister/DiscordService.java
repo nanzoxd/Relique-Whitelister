@@ -12,6 +12,7 @@ import net.dv8tion.jda.api.entities.emoji.CustomEmoji;
 import net.dv8tion.jda.api.entities.emoji.Emoji;
 import net.dv8tion.jda.api.events.guild.GuildJoinEvent;
 import net.dv8tion.jda.api.events.interaction.command.SlashCommandInteractionEvent;
+import net.dv8tion.jda.api.events.interaction.component.ButtonInteractionEvent;
 import net.dv8tion.jda.api.events.message.MessageReceivedEvent;
 import net.dv8tion.jda.api.hooks.ListenerAdapter;
 import net.dv8tion.jda.api.interactions.commands.OptionType;
@@ -141,8 +142,15 @@ public final class DiscordService extends ListenerAdapter {
                                 new SubcommandData("list", "List configured roles")));
     }
 
+    private static SlashCommandData buildWhitelistedCommand() {
+        return Commands.slash("whitelisted", "Staff: manage whitelisted members")
+                .setGuildOnly(true)
+                .addSubcommands(new SubcommandData("remove", "Remove ALL players a member whitelisted")
+                        .addOptions(new OptionData(OptionType.USER, "user", "The Discord member", true)));
+    }
+
     private void registerCommands(Guild g) {
-        g.updateCommands().addCommands(buildCommand()).queue(null, err -> log.warning("Command registration failed: " + err.getMessage()));
+        g.updateCommands().addCommands(buildCommand(), buildWhitelistedCommand()).queue(null, err -> log.warning("Command registration failed: " + err.getMessage()));
     }
 
     private void giveRole(long userId) {
@@ -180,8 +188,14 @@ public final class DiscordService extends ListenerAdapter {
         V2.reply(s, e, text, true);
     }
 
+    private boolean isAdmin(Member m) {
+        List<Long> roleIds = m.getRoles().stream().map(Role::getIdLong).toList();
+        return m.hasPermission(Permission.MANAGE_SERVER) || s.isAdminRole(roleIds) || s.isUnlimitedUser(m.getIdLong());
+    }
+
     @Override
     public void onSlashCommandInteraction(SlashCommandInteractionEvent e) {
+        if (e.getName().equals("whitelisted")) { handleWhitelisted(e); return; }
         if (!e.getName().equals("whitelist")) return;
         Guild g = e.getGuild();
         Member m = e.getMember();
@@ -223,7 +237,8 @@ public final class DiscordService extends ListenerAdapter {
             }
             case "list" -> {
                 List<WhitelistStore.Entry> list = admin ? store.all() : store.ownedBy(m.getIdLong());
-                ephemeral(e, buildList(list, admin));
+                List<String> pages = buildPages(list, admin);
+                V2.reply(s, e, pages.get(0), true, pages.size() > 1 ? V2.pager(0, pages.size(), m.getIdLong()) : null);
             }
             case "success-emoji", "failure-emoji" -> {
                 if (!manager) {
@@ -268,18 +283,93 @@ public final class DiscordService extends ListenerAdapter {
         }
     }
 
-    private String buildList(List<WhitelistStore.Entry> list, boolean showOwner) {
-        if (list.isEmpty()) return s.msg("list-empty");
-        StringBuilder sb = new StringBuilder("**Whitelisted players (" + list.size() + ")**\n");
-        int shown = 0;
+    private static final int PAGE_ENTRIES = 15;
+    private static final int PAGE_CHARS = 3400;
+
+    /** Splits the list into pages (never empty). Each page is a ready-to-send text. */
+    private List<String> buildPages(List<WhitelistStore.Entry> list, boolean showOwner) {
+        if (list.isEmpty()) return List.of(s.msg("list-empty"));
+        List<List<String>> chunks = new java.util.ArrayList<>();
+        List<String> cur = new java.util.ArrayList<>();
+        int chars = 0;
         for (WhitelistStore.Entry en : list) {
             String line = "- `" + en.name() + "`" + (showOwner && en.owner() != 0L ? " by <@" + en.owner() + ">" : "") + "\n";
-            if (sb.length() + line.length() > 1850) break;
-            sb.append(line);
-            shown++;
+            if (!cur.isEmpty() && (cur.size() >= PAGE_ENTRIES || chars + line.length() > PAGE_CHARS)) {
+                chunks.add(cur);
+                cur = new java.util.ArrayList<>();
+                chars = 0;
+            }
+            cur.add(line);
+            chars += line.length();
         }
-        if (shown < list.size()) sb.append("...and ").append(list.size() - shown).append(" more");
-        return sb.toString();
+        if (!cur.isEmpty()) chunks.add(cur);
+        List<String> pages = new java.util.ArrayList<>();
+        for (int i = 0; i < chunks.size(); i++) {
+            StringBuilder sb = new StringBuilder("**Whitelisted players (" + list.size() + ")**");
+            if (chunks.size() > 1) sb.append(" - page ").append(i + 1).append("/").append(chunks.size());
+            sb.append('\n');
+            for (String line : chunks.get(i)) sb.append(line);
+            pages.add(sb.toString());
+        }
+        return pages;
+    }
+
+    @Override
+    public void onButtonInteraction(ButtonInteractionEvent e) {
+        String id = e.getComponentId();
+        if (!id.startsWith(V2.PAGE_PREFIX)) return;
+        String iid = e.getInteraction().getId();
+        String token = e.getToken();
+        Guild g = e.getGuild();
+        Member m = e.getMember();
+        if (g == null || m == null || g.getIdLong() != s.guildId()) {
+            V2.replyRaw(s, iid, token, s.msg("wrong-guild"), true, null);
+            return;
+        }
+        String[] parts = id.substring(V2.PAGE_PREFIX.length()).split(":");
+        try {
+            int page = Integer.parseInt(parts[0]);
+            long owner = Long.parseLong(parts[1]);
+            if (owner != m.getIdLong()) {
+                V2.replyRaw(s, iid, token, s.failureEmoji() + " " + s.msg("no-permission"), true, null);
+                return;
+            }
+            boolean admin = isAdmin(m);
+            List<WhitelistStore.Entry> list = admin ? store.all() : store.ownedBy(m.getIdLong());
+            List<String> pages = buildPages(list, admin);
+            page = Math.max(0, Math.min(page, pages.size() - 1));
+            V2.update(s, iid, token, pages.get(page), pages.size() > 1 ? V2.pager(page, pages.size(), owner) : null);
+        } catch (NumberFormatException | ArrayIndexOutOfBoundsException ex) {
+            e.deferEdit().queue(null, err -> {});
+        }
+    }
+
+    // ------------------------------------------------------------ /whitelisted
+
+    private void handleWhitelisted(SlashCommandInteractionEvent e) {
+        Guild g = e.getGuild();
+        Member m = e.getMember();
+        if (g == null || m == null || g.getIdLong() != s.guildId()) {
+            ephemeral(e, s.msg("wrong-guild"));
+            return;
+        }
+        if (!"remove".equals(e.getSubcommandName())) { ephemeral(e, "Unknown subcommand."); return; }
+        if (!isAdmin(m)) {
+            ephemeral(e, s.failureEmoji() + " " + s.msg("no-permission"));
+            return;
+        }
+        long target = Objects.requireNonNull(e.getOption("user")).getAsUser().getIdLong();
+        String mention = "<@" + target + ">";
+        List<WhitelistStore.Entry> removed = actions.removeAllOwnedBy(target);
+        if (removed.isEmpty()) {
+            V2.reply(s, e, s.msg("remove-user-none", "user", mention), true);
+            return;
+        }
+        String players = removed.stream().map(en -> "`" + en.name() + "`").collect(java.util.stream.Collectors.joining(", "));
+        String[] kv = {"user", mention, "staff", m.getAsMention(), "players", players, "count", String.valueOf(removed.size())};
+        dropRoleIfEmpty(target);
+        V2.reply(s, e, s.msg("remove-user-done", kv), false); // public, not ephemeral
+        if (jda != null) V2.dm(s, jda, target, s.msg("dm-removed-all", kv));
     }
 
     // ------------------------------------------------------------ emojis

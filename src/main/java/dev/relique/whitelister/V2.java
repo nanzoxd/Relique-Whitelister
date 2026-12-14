@@ -24,9 +24,15 @@ public final class V2 {
     private V2() {}
 
     private static DataArray components(Settings s, String text) {
+        return components(s, text, null);
+    }
+
+    private static DataArray components(Settings s, String text, DataObject actionRow) {
         if (text.length() > 3900) text = text.substring(0, 3900);
         DataObject td = DataObject.empty().put("type", 10).put("content", text);
-        DataObject box = DataObject.empty().put("type", 17).put("components", DataArray.empty().add(td));
+        DataArray children = DataArray.empty().add(td);
+        if (actionRow != null) children.add(actionRow);
+        DataObject box = DataObject.empty().put("type", 17).put("components", children);
         java.awt.Color c = s.accentColor();
         if (c != null) box.put("accent_color", c.getRGB() & 0xFFFFFF);
         return DataArray.empty().add(box);
@@ -45,11 +51,48 @@ public final class V2 {
 
     /** First reply to a slash command. */
     public static void reply(Settings s, SlashCommandInteractionEvent e, String text, boolean ephemeral) {
+        replyRaw(s, e.getInteraction().getId(), e.getToken(), text, ephemeral, null);
+    }
+
+    /** First reply to a slash command, with an action row (buttons) inside the container. */
+    public static void reply(Settings s, SlashCommandInteractionEvent e, String text, boolean ephemeral, DataObject actionRow) {
+        replyRaw(s, e.getInteraction().getId(), e.getToken(), text, ephemeral, actionRow);
+    }
+
+    /** Reply to any interaction (slash command or button click). */
+    public static void replyRaw(Settings s, String interactionId, String token, String text, boolean ephemeral, DataObject actionRow) {
         DataObject data = DataObject.empty()
                 .put("flags", V2_FLAG | (ephemeral ? EPHEMERAL : 0))
-                .put("components", components(s, text));
+                .put("components", components(s, text, actionRow));
         DataObject body = DataObject.empty().put("type", 4).put("data", data);
-        send("POST", API + "/interactions/" + e.getInteraction().getId() + "/" + e.getToken() + "/callback", null, body);
+        send("POST", API + "/interactions/" + interactionId + "/" + token + "/callback", null, body);
+    }
+
+    /** Edits the message a button was clicked on (used for page switching). */
+    public static void update(Settings s, String interactionId, String token, String text, DataObject actionRow) {
+        DataObject data = DataObject.empty()
+                .put("flags", V2_FLAG)
+                .put("components", components(s, text, actionRow));
+        DataObject body = DataObject.empty().put("type", 7).put("data", data);
+        send("POST", API + "/interactions/" + interactionId + "/" + token + "/callback", null, body);
+    }
+
+    // ------------------------------------------------------------ buttons
+
+    public static final String PAGE_PREFIX = "wlpage:";
+
+    private static DataObject button(String id, String label, boolean disabled) {
+        return DataObject.empty().put("type", 2).put("style", 2)
+                .put("label", label).put("custom_id", id).put("disabled", disabled);
+    }
+
+    /** Previous / page indicator / Next buttons. {@code owner} is the only person who may click them. */
+    public static DataObject pager(int page, int pages, long owner) {
+        DataArray row = DataArray.empty()
+                .add(button(PAGE_PREFIX + (page - 1) + ":" + owner, "\u25C0 Previous", page <= 0))
+                .add(button(PAGE_PREFIX + "noop:" + owner, (page + 1) + " / " + pages, true))
+                .add(button(PAGE_PREFIX + (page + 1) + ":" + owner, "Next \u25B6", page >= pages - 1));
+        return DataObject.empty().put("type", 1).put("components", row);
     }
 
     /** Fills in a reply that was started with deferReply(). */

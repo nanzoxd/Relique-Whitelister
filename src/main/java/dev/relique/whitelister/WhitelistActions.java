@@ -61,4 +61,17 @@ public final class WhitelistActions {
         });
         return new Result(true, text("whitelist-removed", e.name(), requester, 0));
     }
+
+    /** Removes every player a Discord user whitelisted and kicks them if online. */
+    public java.util.List<WhitelistStore.Entry> removeAllOwnedBy(long owner) {
+        java.util.List<WhitelistStore.Entry> removed = store.removeAllOwnedBy(owner);
+        if (removed.isEmpty()) return removed;
+        Bukkit.getScheduler().runTask(plugin, () -> {
+            for (WhitelistStore.Entry e : removed) {
+                Player p = Bukkit.getPlayerExact(e.name());
+                if (p != null && !p.isOp()) p.kick(settings.kickScreen(p.getName()));
+            }
+        });
+        return removed;
+    }
 }

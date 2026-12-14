@@ -73,6 +73,18 @@ public final class WhitelistStore {
         return e;
     }
 
+    /** Removes every entry owned by this Discord user and returns what was removed. */
+    public synchronized List<Entry> removeAllOwnedBy(long owner) {
+        List<Entry> removed = new ArrayList<>();
+        Iterator<Entry> it = entries.values().iterator();
+        while (it.hasNext()) {
+            Entry e = it.next();
+            if (e.owner() == owner) { removed.add(e); it.remove(); }
+        }
+        if (!removed.isEmpty()) save();
+        return removed;
+    }
+
     public synchronized int countOwned(long owner) {
         int c = 0;
         for (Entry e : entries.values()) if (e.owner() == owner) c++;
