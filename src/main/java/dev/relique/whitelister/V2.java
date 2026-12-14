@@ -113,12 +113,13 @@ public final class V2 {
         post(s, channelId, body, deleteAfterSeconds);
     }
 
-    /** Private message to a user (silently ignored if their DMs are closed). */
+    /** Private message to a user (logged and skipped if their DMs are closed). */
     public static void dm(Settings s, net.dv8tion.jda.api.JDA jda, long userId, String text) {
         jda.openPrivateChannelById(userId).queue(pc -> {
             DataObject body = DataObject.empty().put("flags", V2_FLAG).put("components", components(s, text));
             post(s, pc.getIdLong(), body, 0);
-        }, err -> {});
+        }, err -> LOG.warning("Could not DM " + userId + ": " + DiscordService.describe(err)
+                + " (the member probably has 'Direct Messages' from server members turned off)"));
     }
 
     private static void post(Settings s, long channelId, DataObject body, int deleteAfterSeconds) {

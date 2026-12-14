@@ -156,8 +156,28 @@ public final class DiscordService extends ListenerAdapter {
     private void giveRole(long userId) {
         Role role = whitelistRole();
         if (role == null) return;
-        role.getGuild().addRoleToMember(UserSnowflake.fromId(userId), role)
-                .queue(null, err -> log.warning("Could not give the whitelisted role: " + err.getMessage()));
+        Guild g = role.getGuild();
+        Member self = g.getSelfMember();
+        if (!self.hasPermission(Permission.MANAGE_ROLES)) {
+            log.warning("Cannot give the whitelisted role: the bot lacks the Manage Roles permission. "
+                    + "Give the bot's role 'Manage Roles' in Server Settings -> Roles.");
+            return;
+        }
+        if (role.isManaged() || role.isPublicRole() || !self.canInteract(role)) {
+            log.warning("Cannot give the whitelisted role '" + role.getName() + "': it must be BELOW the bot's highest role "
+                    + "(Server Settings -> Roles: drag the bot's role above it) and must not be a bot/integration role.");
+            return;
+        }
+        g.addRoleToMember(UserSnowflake.fromId(userId), role).queue(
+                ok -> log.info("Gave role '" + role.getName() + "' to " + userId),
+                err -> log.warning("Could not give the whitelisted role to " + userId + ": " + describe(err)));
+    }
+
+    static String describe(Throwable err) {
+        if (err instanceof net.dv8tion.jda.api.exceptions.ErrorResponseException ex) {
+            return ex.getErrorCode() + " " + ex.getMeaning();
+        }
+        return String.valueOf(err.getMessage());
     }
 
     /** Takes the role away once the person has no whitelisted accounts left. */
@@ -166,7 +186,7 @@ public final class DiscordService extends ListenerAdapter {
         Role role = whitelistRole();
         if (role == null) return;
         role.getGuild().removeRoleFromMember(UserSnowflake.fromId(userId), role)
-                .queue(null, err -> log.warning("Could not remove the whitelisted role: " + err.getMessage()));
+                .queue(null, err -> log.warning("Could not remove the whitelisted role: " + describe(err)));
     }
 
     private Role whitelistRole() {
